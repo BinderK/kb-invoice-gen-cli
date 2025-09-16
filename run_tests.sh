@@ -27,6 +27,7 @@ if [ $? -eq 0 ]; then
     echo "  python -m pytest tests/test_pdf_generator.py -v"
     echo "  python -m pytest tests/test_cli_interface.py -v"
     echo "  python -m pytest tests/test_main_integration.py -v"
+    echo "  python -m pytest tests/test_json_line_items.py -v"
 else
     echo ""
     echo "❌ Some tests failed. Please check the output above."

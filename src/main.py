@@ -4,6 +4,8 @@ KB Invoice Generator CLI - Main application entry point.
 """
 
 import click
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -15,6 +17,53 @@ from pdf_generator import PDFGenerator
 from cli_interface import CLIInterface
 
 
+def load_line_items_from_json(file_path: str) -> list:
+    """Load and validate line items from JSON file."""
+    if not os.path.exists(file_path):
+        raise FileNotFoundError(f"Line items file not found: {file_path}")
+    
+    try:
+        with open(file_path, 'r') as f:
+            data = json.load(f)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"Invalid JSON in line items file: {e}")
+    
+    # Validate that data is a list
+    if not isinstance(data, list):
+        raise ValueError("Line items file must contain a JSON array")
+    
+    # Validate each line item
+    validated_items = []
+    for i, item in enumerate(data):
+        if not isinstance(item, dict):
+            raise ValueError(f"Line item {i+1} must be a JSON object")
+        
+        required_fields = ['description', 'hours', 'rate']
+        for field in required_fields:
+            if field not in item:
+                raise ValueError(f"Line item {i+1} missing required field: {field}")
+        
+        try:
+            hours = float(item['hours'])
+            rate = float(item['rate'])
+        except (ValueError, TypeError):
+            raise ValueError(f"Line item {i+1}: hours and rate must be numbers")
+        
+        if hours < 0 or rate < 0:
+            raise ValueError(f"Line item {i+1}: hours and rate must be positive")
+        
+        validated_items.append({
+            'description': str(item['description']),
+            'hours': hours,
+            'rate': rate
+        })
+    
+    if not validated_items:
+        raise ValueError("Line items file must contain at least one item")
+    
+    return validated_items
+
+
 @click.command()
 @click.option('--client-name', '-c', help='Client name')
 @click.option('--client-email', '-e', help='Client email')
@@ -24,12 +73,13 @@ from cli_interface import CLIInterface
 @click.option('--invoice-number', '-n', type=int, help='Invoice number (overrides auto-increment)')
 @click.option('--date', help='Invoice date (YYYY-MM-DD format)')
 @click.option('--notes', help='Additional notes')
+@click.option('--line-items', help='JSON file containing line items array')
 @click.option('--output', '-o', default='invoice.pdf', help='Output PDF filename')
 @click.option('--config', help='Configuration file path')
 @click.option('--reset-counter', type=int, help='Reset invoice number counter to specified value')
 @click.option('--setup', is_flag=True, help='Run initial setup to configure business info')
 def main(client_name, client_email, description, hours, rate, invoice_number, 
-         date, notes, output, config, reset_counter, setup):
+         date, notes, line_items, output, config, reset_counter, setup):
     """
     KB Invoice Generator - Create professional invoices from the command line.
     
@@ -39,6 +89,9 @@ def main(client_name, client_email, description, hours, rate, invoice_number,
     
     # Quick single line item
     kb-invoice -c "Acme Corp" -e "billing@acme.com" -d "Web development" -h 40 -r 75
+    
+    # Multiple line items from JSON file
+    kb-invoice -c "Acme Corp" -e "billing@acme.com" --line-items items.json
     
     # Multiple line items (interactive)
     kb-invoice -c "Acme Corp" -e "billing@acme.com"
@@ -80,11 +133,22 @@ def main(client_name, client_email, description, hours, rate, invoice_number,
             client_email = input("Client Email: ").strip()
     
     # Get line items
-    line_items = []
+    invoice_line_items = []
     
+    # If JSON line items file provided
+    if line_items:
+        try:
+            invoice_line_items = load_line_items_from_json(line_items)
+            print(f"Loaded {len(invoice_line_items)} line items from JSON file")
+            for item in invoice_line_items:
+                total = item['hours'] * item['rate']
+                print(f"  - {item['description']}: {item['hours']}h @ ${item['rate']}/h = ${total:.2f}")
+        except (FileNotFoundError, ValueError) as e:
+            print(f"Error loading line items: {e}")
+            sys.exit(1)
     # If single line item provided via args
-    if description and hours is not None and rate is not None:
-        line_items.append({
+    elif description and hours is not None and rate is not None:
+        invoice_line_items.append({
             "description": description,
             "hours": hours,
             "rate": rate
@@ -92,10 +156,10 @@ def main(client_name, client_email, description, hours, rate, invoice_number,
         print(f"Added: {description} - {hours}h @ ${rate}/h = ${hours * rate:.2f}")
     else:
         # Interactive mode for line items
-        line_items = cli.get_line_items_interactive()
+        invoice_line_items = cli.get_line_items_interactive()
     
     # Validate required fields
-    if not cli.validate_required_fields(client_name, client_email, line_items):
+    if not cli.validate_required_fields(client_name, client_email, invoice_line_items):
         sys.exit(1)
     
     # Get additional info
@@ -107,7 +171,7 @@ def main(client_name, client_email, description, hours, rate, invoice_number,
         invoice_data = generator.create_invoice_data(
             client_name=client_name,
             client_email=client_email,
-            line_items=line_items,
+            line_items=invoice_line_items,
             invoice_number=invoice_number,
             date=date,
             notes=notes

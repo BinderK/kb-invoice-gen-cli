@@ -56,7 +56,12 @@ kb-invoice
 kb-invoice -c "Acme Corp" -e "billing@acme.com" -d "Web development" -h 40 -r 75
 ```
 
-**Multiple Line Items:**
+**Multiple Line Items from JSON File:**
+```bash
+kb-invoice -c "Acme Corp" -e "billing@acme.com" --line-items items.json
+```
+
+**Multiple Line Items (Interactive):**
 ```bash
 kb-invoice -c "Acme Corp" -e "billing@acme.com"
 # Then add line items interactively
@@ -83,6 +88,31 @@ kb-invoice -c "Client" -e "client@email.com" -d "Work" -h 10 -r 100 --date "2024
 
 # Custom output filename
 kb-invoice -c "Client" -e "client@email.com" -d "Work" -h 10 -r 100 -o "client_invoice.pdf"
+
+# Multiple line items from JSON file
+kb-invoice -c "Client" -e "client@email.com" --line-items project_items.json
+```
+
+### JSON Line Items Format
+Create a JSON file with your line items:
+```json
+[
+  {
+    "description": "Frontend Development",
+    "hours": 20,
+    "rate": 80
+  },
+  {
+    "description": "Backend Development", 
+    "hours": 30,
+    "rate": 90
+  },
+  {
+    "description": "Testing & QA",
+    "hours": 15,
+    "rate": 70
+  }
+]
 ```
 
 ### Management Commands
@@ -106,6 +136,7 @@ kb-invoice --setup
 | `--invoice-number` | `-n` | Invoice number (overrides auto-increment) |
 | `--date` | | Invoice date (YYYY-MM-DD format) |
 | `--notes` | | Additional notes |
+| `--line-items` | | JSON file containing line items array |
 | `--output` | `-o` | Output PDF filename (default: invoice.pdf) |
 | `--config` | | Configuration file path |
 | `--reset-counter` | | Reset invoice number counter |

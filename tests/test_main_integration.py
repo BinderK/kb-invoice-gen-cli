@@ -2,6 +2,7 @@
 Integration tests for main CLI functionality
 """
 
+import json
 import os
 import tempfile
 import pytest
@@ -250,3 +251,84 @@ class TestMainIntegration:
         
         assert result.exit_code == 1
         assert "At least one line item is required" in result.output
+    
+    def test_json_line_items_generation(self):
+        """Test invoice generation with JSON line items file"""
+        # First create a config file
+        with patch('builtins.input') as mock_input:
+            mock_input.side_effect = ["Test Business", "123 Test St", "test@business.com", "555-0123", "USD", "Net 30"]
+            self.runner.invoke(main, ['--setup', '--config', self.config_file])
+        
+        # Create JSON line items file
+        json_data = [
+            {"description": "Frontend Development", "hours": 20, "rate": 80},
+            {"description": "Backend Development", "hours": 30, "rate": 90},
+            {"description": "Testing", "hours": 10, "rate": 60}
+        ]
+        
+        json_file = os.path.join(self.temp_dir, "items.json")
+        with open(json_file, 'w') as f:
+            json.dump(json_data, f)
+        
+        # Generate invoice with JSON line items
+        with patch('builtins.input') as mock_input:
+            mock_input.return_value = ""  # Empty notes
+            result = self.runner.invoke(main, [
+                '--client-name', 'JSON Client',
+                '--client-email', 'json@test.com',
+                '--line-items', json_file,
+                '--config', self.config_file
+            ])
+        
+        assert result.exit_code == 0
+        assert "Invoice generated successfully!" in result.output
+        assert "Loaded 3 line items from JSON file" in result.output
+        assert "Frontend Development: 20.0h @ $80.0/h = $1600.00" in result.output
+        assert "Backend Development: 30.0h @ $90.0/h = $2700.00" in result.output
+        assert "Testing: 10.0h @ $60.0/h = $600.00" in result.output
+        
+        # Verify PDF was created
+        pdf_path = os.path.join("output", "invoice.pdf")
+        assert os.path.exists(pdf_path)
+        assert os.path.getsize(pdf_path) > 0
+    
+    def test_json_line_items_file_not_found(self):
+        """Test error handling when JSON file doesn't exist"""
+        # First create a config file
+        with patch('builtins.input') as mock_input:
+            mock_input.side_effect = ["Test Business", "123 Test St", "test@business.com", "555-0123", "USD", "Net 30"]
+            self.runner.invoke(main, ['--setup', '--config', self.config_file])
+        
+        # Try to generate invoice with non-existent JSON file
+        result = self.runner.invoke(main, [
+            '--client-name', 'Test Client',
+            '--client-email', 'test@test.com',
+            '--line-items', 'nonexistent.json',
+            '--config', self.config_file
+        ])
+        
+        assert result.exit_code == 1
+        assert "Error loading line items: Line items file not found: nonexistent.json" in result.output
+    
+    def test_json_line_items_invalid_format(self):
+        """Test error handling with invalid JSON format"""
+        # First create a config file
+        with patch('builtins.input') as mock_input:
+            mock_input.side_effect = ["Test Business", "123 Test St", "test@business.com", "555-0123", "USD", "Net 30"]
+            self.runner.invoke(main, ['--setup', '--config', self.config_file])
+        
+        # Create invalid JSON file
+        json_file = os.path.join(self.temp_dir, "invalid.json")
+        with open(json_file, 'w') as f:
+            f.write('{"invalid": json}')
+        
+        # Try to generate invoice with invalid JSON
+        result = self.runner.invoke(main, [
+            '--client-name', 'Test Client',
+            '--client-email', 'test@test.com',
+            '--line-items', json_file,
+            '--config', self.config_file
+        ])
+        
+        assert result.exit_code == 1
+        assert "Error loading line items:" in result.output

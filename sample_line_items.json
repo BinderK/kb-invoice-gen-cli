@@ -1,0 +1,22 @@
+[
+  {
+    "description": "Frontend Development",
+    "hours": 20,
+    "rate": 80
+  },
+  {
+    "description": "Backend Development", 
+    "hours": 30,
+    "rate": 90
+  },
+  {
+    "description": "Database Design",
+    "hours": 10,
+    "rate": 100
+  },
+  {
+    "description": "Testing & QA",
+    "hours": 15,
+    "rate": 70
+  }
+]
